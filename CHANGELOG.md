@@ -2,6 +2,15 @@
 
 All notable changes to the "OCP CAD Viewer" extension will be documented in this file.
 
+## 4.3.1
+
+- **Viewer changes**
+
+    - **Changes**
+        - Fix: with the VS Code extension **Python Environments** managing the interpreter selection, the extension uses the interpreter VS Code has selected, to check the installed libraries and to start the backend. It used an earlier selection stored by the Python extension. With Python Environments disabled nothing changes
+        - Fix: with Python Environments enabled, selecting another interpreter in VS Code is noticed: the viewer closes, and the next start checks the libraries of the new interpreter and starts the backend with it
+        - The "OCP CAD Viewer Log" names the version of the Python extension, whether the Python Environments extension is enabled, and the value of `python.useEnvironmentsExtension`, so that a copy of the log shows which extension manages the interpreter selection
+
 ## 4.3.0
 
 - **Viewer changes**

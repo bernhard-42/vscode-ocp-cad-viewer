@@ -96,13 +96,70 @@ export function jupyterExtensionInstalled() {
     return vscode.extensions.getExtension("ms-toolsai.jupyter") !== undefined;
 }
 
+/**
+ * The path the interpreter is selected for: the given Python file, else the
+ * first workspace folder, else none.
+ *
+ * A file rather than its folder, because the Python Environments extension can
+ * select a different interpreter per project inside one folder
+ * (python-envs.pythonProjects) and picks the innermost project of the path.
+ */
+function interpreterScope(document?: vscode.TextDocument): string | undefined {
+    if (
+        document !== undefined &&
+        document.languageId === "python" &&
+        document.uri.scheme === "file"
+    ) {
+        return document.uri.fsPath;
+    }
+    const folders = vscode.workspace.workspaceFolders;
+    if (folders !== undefined && folders.length > 0) {
+        return folders[0].uri.fsPath;
+    }
+    return undefined;
+}
+
+/**
+ * The python.interpreterPath command quotes paths that contain a space, "&",
+ * "(" or ")" (for use in launch.json); remove those quotes.
+ */
+export function unquoteCommandPath(value: string): string {
+    if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+        return value.slice(1, -1);
+    }
+    return value;
+}
+
+/**
+ * The interpreter VS Code has selected for the document, "python" if none.
+ *
+ * Asks the command python.interpreterPath (behind launch.json's
+ * ${command:python.interpreterPath}) rather than the API's
+ * getActiveEnvironmentPath(): when the Python Environments extension manages
+ * the selection, getActiveEnvironmentPath() still returns the Python
+ * extension's own stored path, which can be an old selection, while the
+ * command asks whichever of the two extensions is in charge.
+ */
+async function selectedEnvironmentPath(document?: vscode.TextDocument): Promise<string> {
+    const scope = interpreterScope(document);
+    const argument = scope !== undefined ? { workspaceFolder: scope } : {};
+    const result = await vscode.commands.executeCommand<unknown>(
+        "python.interpreterPath",
+        argument
+    );
+    if (typeof result !== "string" || result === "") {
+        return "python";
+    }
+    return unquoteCommandPath(result);
+}
+
 class PythonPath {
     public static async getPythonPath(
         document?: vscode.TextDocument,
         notify = false
     ): Promise<string> {
         const pythonApi: PythonExtension = await PythonExtension.api();
-        const environmentPath = pythonApi.environments.getActiveEnvironmentPath();
+        const environmentPath = await selectedEnvironmentPath(document);
         const environment = await pythonApi.environments.resolveEnvironment(environmentPath);
         if (environment != null) {
             if (notify) {
@@ -125,7 +182,7 @@ class PythonPath {
         notify = false
     ): Promise<string> {
         const pythonApi: PythonExtension = await PythonExtension.api();
-        const environmentPath = pythonApi.environments.getActiveEnvironmentPath();
+        const environmentPath = await selectedEnvironmentPath(document);
         const environment = await pythonApi.environments.resolveEnvironment(environmentPath);
         if (environment != null) {
             if (notify) {

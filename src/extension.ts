@@ -90,6 +90,31 @@ function check_upgrade(libraryManager: LibraryManagerProvider) {
     }
 }
 
+/**
+ * Log the Python extensions and the setting that decides which of them manages
+ * the interpreter selection, so that a copy of the log answers the first
+ * questions about a wrong interpreter.
+ */
+function log_python_extensions() {
+    const python = vscode.extensions.getExtension("ms-python.python");
+    const envs = vscode.extensions.getExtension("ms-python.vscode-python-envs");
+    const pythonState =
+        python !== undefined ? `version ${python.packageJSON.version}` : "not found";
+    const envsState =
+        envs !== undefined
+            ? `enabled, version ${envs.packageJSON.version}`
+            : "not installed or disabled";
+    const config = vscode.workspace.getConfiguration("python");
+    const setting = config.inspect<boolean>("useEnvironmentsExtension");
+    output.info(
+        `extension.log_python_extensions: Python extension ${pythonState}; ` +
+            `Python Environments extension ${envsState}; ` +
+            `python.useEnvironmentsExtension = ${config.get<boolean>("useEnvironmentsExtension")} ` +
+            `(default ${setting?.defaultValue}, user ${setting?.globalValue}, ` +
+            `workspace ${setting?.workspaceValue}, folder ${setting?.workspaceFolderValue})`
+    );
+}
+
 const IGNORE_PYTHON_ENVS_WARNING = "ocpCadViewer.ignorePythonEnvsActivationWarning";
 
 /**
@@ -222,6 +247,8 @@ export async function activate(context: vscode.ExtensionContext) {
     // For migrations
     removeOldLockfile();
 
+    log_python_extensions();
+
     // Not awaited: a warning must not hold up activation.
     check_python_envs_activation(context);
 
@@ -348,17 +375,36 @@ export async function activate(context: vscode.ExtensionContext) {
         }
     });
 
+    // One handler for every event that can mean a new interpreter. The events'
+    // own values are not used: getExecutionDetails() returns the Python
+    // extension's stored path, which is stale when the Python Environments
+    // extension manages the selection. Both extensions report one change, so
+    // the events are handled one after the other and the second one finds
+    // lastPythonPath already updated.
+    let pendingInterpreterChange: Promise<void> = Promise.resolve();
+    const onInterpreterChange = (source: string) => {
+        pendingInterpreterChange = pendingInterpreterChange
+            .then(async () => {
+                const pythonPath = await getPythonPath();
+                output.debug(`extension.onInterpreterChange (${source}): Python = ${pythonPath}`);
+                if (pythonPath === lastPythonPath) {
+                    return;
+                }
+                lastPythonPath = pythonPath;
+                await libraryManager.refresh(pythonPath);
+                controller?.dispose();
+                OCPCADViewer.currentPanel?.dispose();
+                statusBarItem.hide();
+            })
+            .catch((error) => {
+                output.error(`extension.onInterpreterChange (${source}): ${error}`);
+            });
+    };
+
     vscode.workspace.onDidChangeConfiguration(async (event: any) => {
         let affected = event.affectsConfiguration("python.defaultInterpreterPath");
         if (affected) {
-            let pythonPath = await getPythonPath();
-            output.debug(`extension.onDidChangeConfiguration: Python = ${pythonPath}`);
-            if (lastPythonPath !== pythonPath) {
-                lastPythonPath = pythonPath;
-                await libraryManager.refresh(pythonPath);
-                controller.dispose();
-                OCPCADViewer.currentPanel?.dispose();
-            }
+            onInterpreterChange("python.defaultInterpreterPath");
         }
         // A changed viewer setting reaches an open viewer now, not only when
         // the viewer is reopened.
@@ -827,19 +873,28 @@ export async function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    extension.exports.settings.onDidChangeExecutionDetails(async (event: any) => {
-        let pythonPath = extension.exports.settings.getExecutionDetails().execCommand[0];
-        // Guard against spurious change-events that report the same interpreter
-        // we already refreshed for at activation time.
-        if (pythonPath === lastPythonPath) {
-            return;
-        }
-        lastPythonPath = pythonPath;
-        await libraryManager.refresh(pythonPath);
-        controller?.dispose();
-        OCPCADViewer.currentPanel?.dispose();
-        statusBarItem.hide();
+    extension.exports.settings.onDidChangeExecutionDetails(() => {
+        onInterpreterChange("Python extension");
     });
+
+    // When the Python Environments extension manages the selection, it reports
+    // a change itself; whether onDidChangeExecutionDetails fires then is not
+    // known.
+    const envsExtension = vscode.extensions.getExtension("ms-python.vscode-python-envs");
+    if (envsExtension !== undefined) {
+        envsExtension.activate().then(
+            (envsApi: any) => {
+                if (typeof envsApi?.onDidChangeEnvironment === "function") {
+                    envsApi.onDidChangeEnvironment(() => {
+                        onInterpreterChange("Python Environments extension");
+                    });
+                }
+            },
+            (error: any) => {
+                output.error(`extension.activate: Python Environments extension: ${error}`);
+            }
+        );
+    }
 
     resolveActivation!();
 }
