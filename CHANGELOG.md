@@ -10,6 +10,8 @@ All notable changes to the "OCP CAD Viewer" extension will be documented in this
         - Fix: with the VS Code extension **Python Environments** managing the interpreter selection, the extension uses the interpreter VS Code has selected, to check the installed libraries and to start the backend. It used an earlier selection stored by the Python extension. With Python Environments disabled nothing changes
         - Fix: with Python Environments enabled, selecting another interpreter in VS Code is noticed: the viewer closes, and the next start checks the libraries of the new interpreter and starts the backend with it
         - The "OCP CAD Viewer Log" names the version of the Python extension, whether the Python Environments extension is enabled, and the value of `python.useEnvironmentsExtension`, so that a copy of the log shows which extension manages the interpreter selection
+        - Fix: the viewer's command server, which `show`, `status` and the measurement backend talk to, listens on `127.0.0.1` only. It listened on every network interface, so other machines on the same network could reach it. A Python that reached the extension through the network, e.g. from a container to VS Code on the host, can no longer connect; with Remote-SSH, WSL and Dev Containers the extension runs beside the Python and nothing changes
+        - Fix: the command server refuses connections from web pages (any request with an `Origin` header) with `403`. Python, its only client, sends none. Before, any web page in a browser could read the viewer's status, send models, replace the measurement backend or have the viewer's PNG written to any path
 
 ## 4.3.0
 
