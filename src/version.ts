@@ -14,4 +14,4 @@
    limitations under the License.
 */
 
-export const version = "4.3.1";
+export const version = "4.4.0";

@@ -2,16 +2,29 @@
 
 All notable changes to the "OCP CAD Viewer" extension will be documented in this file.
 
-## 4.3.1
+## 4.4.0
 
 - **Viewer changes**
 
+    - **Features**
+        - Agents: an agent CLI that runs MCP servers over stdio, Claude Code for example, can work with the user through the viewer: read what the user selected, mark faces and edges, read and change the view, render images and measure. Install `ocp-viewer-core[mcp]` into the environment the scripts run in and register `<python> -m ocp_viewer_core.mcp` with the agent, e.g. `claude mcp add --scope user ocp-viewer -- /path/to/python -m ocp_viewer_core.mcp` ([ocp-viewer-core's README](https://github.com/bernhard-42/ocp-viewer-core#agents-the-mcp-server))
+
     - **Changes**
+        - `ocp_vscode` depends on `ocp-viewer-core[cli]>=1.3.0,<1.4.0` (was `>=1.2.0,<1.3.0`): ocp-viewer-core 1.3.0 brings the MCP server
+        - The viewer uses three-cad-viewer 5.2.2 (was 5.2.1) and ocp-viewer-core JavaScript 1.3.0 (was 1.2.0)
         - Fix: with the VS Code extension **Python Environments** managing the interpreter selection, the extension uses the interpreter VS Code has selected, to check the installed libraries and to start the backend. It used an earlier selection stored by the Python extension. With Python Environments disabled nothing changes
         - Fix: with Python Environments enabled, selecting another interpreter in VS Code is noticed: the viewer closes, and the next start checks the libraries of the new interpreter and starts the backend with it
         - The "OCP CAD Viewer Log" names the version of the Python extension, whether the Python Environments extension is enabled, and the value of `python.useEnvironmentsExtension`, so that a copy of the log shows which extension manages the interpreter selection
         - Fix: the viewer's command server, which `show`, `status` and the measurement backend talk to, listens on `127.0.0.1` only. It listened on every network interface, so other machines on the same network could reach it. A Python that reached the extension through the network, e.g. from a container to VS Code on the host, can no longer connect; with Remote-SSH, WSL and Dev Containers the extension runs beside the Python and nothing changes
         - Fix: the command server refuses connections from web pages (any request with an `Origin` header) with `403`. Python, its only client, sends none. Before, any web page in a browser could read the viewer's status, send models, replace the measurement backend or have the viewer's PNG written to any path
+
+- **Inherited changes**
+    - **from ocp-viewer-core 1.3.0** (was 1.2.0)
+        - The MCP server for agents, `python -m ocp_viewer_core.mcp`, installed with the extra `mcp`
+        - `edge_ids`, `face_ids` and `vertex_ids` in `ocp_viewer_core.selectors`: the viewer's indices of given build123d or CadQuery shapes, the inverse of `select_edges`, `select_faces` and `select_vertices`
+        - `status()` reports `model_seq`, the number of models the viewer has shown
+    - **from three-cad-viewer 5.2.2** (was 5.2.1)
+        - The agent's captures aim at the model's centre, look from any direction, frame given faces, edges or objects, zoom, and can copy the user's view; the user's hover highlight stays. Nothing changes in the user's own view
 
 ## 4.3.0
 
